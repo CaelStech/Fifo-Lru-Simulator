@@ -1,0 +1,202 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>FIFO &amp; LRU Page Replacement Simulator</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600;700&family=IBM+Plex+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="style.css">
+    <script src="script.js" defer></script>
+
+</head>
+<body>
+    <main class="sheet">
+        <header class="title-block">
+            <div>
+                <p class="tb-eyebrow">Virtual memory lab</p>
+                <h1>Page Replacement Simulator</h1>
+                <p class="tb-sub">
+                    Enter a frame count and a reference string, run FIFO or LRU, and watch each page fault or hit
+                    resolve frame by frame.
+                </p>
+            </div>
+            <div class="title-block-right">
+                <div>
+                    <p class="tb-label">Algorithms</p>
+                    <p class="tb-value">FIFO · LRU</p>
+                </div>
+                <div>
+                    <p class="tb-label">Ver</p>
+                    <p class="tb-value">01</p>
+                </div>
+                <div>
+                    <p class="tb-label">Viewing</p>
+                    <p class="tb-value" id="sheetIndicator">Sheet A</p>
+                </div>
+                <div>
+                    <p class="tb-label">Theme</p>
+                    <button type="button" class="theme-switch" id="themeSwitch" role="switch" aria-checked="false" aria-label="Toggle dark mode">
+                        <span class="theme-switch-icon is-sun" aria-hidden="true">
+                            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                                <circle cx="12" cy="12" r="4"></circle>
+                                <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41"></path>
+                            </svg>
+                        </span>
+                        <span class="theme-switch-thumb"></span>
+                        <span class="theme-switch-icon is-moon" aria-hidden="true">
+                            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                                <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"></path>
+                            </svg>
+                        </span>
+                    </button>
+                </div>
+            </div>
+        </header>
+
+        <section class="control-deck">
+            <article class="panel">
+                <h2 class="panel-heading">Set up the run</h2>
+                <div class="field">
+                    <label for="frameCount">Number of frames</label>
+                    <input id="frameCount" type="text" inputmode="numeric" placeholder="e.g. 3" autocomplete="off">
+                    <p class="field-error" id="frameCountError"></p>
+                </div>
+                <div class="field">
+                    <label for="referenceString">Reference string</label>
+                    <input id="referenceString" type="text" placeholder="e.g. 7 0 1 2 0 3 0 4" autocomplete="off">
+                    <p class="field-hint">Separate entries with spaces. Use all whole numbers or all letters — not a mix.</p>
+                    <p class="field-error" id="referenceStringError"></p>
+                </div>
+                <div class="example-row">
+                    <span>Try:</span>
+                    <button type="button" class="chip" data-frames="3" data-ref="7 0 1 2 0 3 0 4">Numbers</button>
+                    <button type="button" class="chip" data-frames="3" data-ref="A B C A B D A B C D">Letters</button>
+                </div>
+                <div class="actions">
+                    <button class="btn btn-primary" id="runBothBtn" type="button">Run both</button>
+                    <button class="btn btn-outline" id="fifoBtn" type="button">Run FIFO</button>
+                    <button class="btn btn-outline" id="lruBtn" type="button">Run LRU</button>
+                    <button class="btn btn-ghost" id="resetBtn" type="button">Reset</button>
+                </div>
+                <div id="message" class="message hidden" aria-live="polite"></div>
+            </article>
+
+            <article class="panel">
+                <h2 class="panel-heading">Legend &amp; quick read</h2>
+                <div class="legend-row">
+                    <span class="stamp small stamp-hit">Hit</span> already in memory
+                    <span class="stamp small stamp-fault">Fault</span> had to be loaded in
+                </div>
+                <div class="quick-stats">
+                    <div class="quick-card">
+                        <p class="quick-label">Fifo faults</p>
+                        <p id="fifoFaultsSummary" class="quick-value fault">–</p>
+                    </div>
+                    <div class="quick-card">
+                        <p class="quick-label">Fifo hits</p>
+                        <p id="fifoHitsSummary" class="quick-value hit">–</p>
+                    </div>
+                    <div class="quick-card">
+                        <p class="quick-label">Lru faults</p>
+                        <p id="lruFaultsSummary" class="quick-value fault">–</p>
+                    </div>
+                    <div class="quick-card">
+                        <p class="quick-label">Lru hits</p>
+                        <p id="lruHitsSummary" class="quick-value hit">–</p>
+                    </div>
+                </div>
+                <details class="concept-note">
+                    <summary>Note 01 — How FIFO decides</summary>
+                    <p>FIFO treats memory like a line at a counter. Whichever page has been resident the longest is
+                        the first one evicted when a new page needs a slot, regardless of how often it's been used.</p>
+                </details>
+                <details class="concept-note">
+                    <summary>Note 02 — How LRU decides</summary>
+                    <p>LRU always evicts whichever page has gone the longest without being touched. Every hit sends
+                        that page back to the front, so frequently reused pages stay protected under pressure.</p>
+                </details>
+            </article>
+        </section>
+
+        <nav class="sheet-tabs" role="tablist" aria-label="Simulation output sheets">
+            <button type="button" class="tab" id="tab-fifo" role="tab" aria-selected="true" aria-controls="fifoPanel" data-tab="fifo">Sheet A · FIFO</button>
+            <button type="button" class="tab" id="tab-lru" role="tab" aria-selected="false" aria-controls="lruPanel" data-tab="lru">Sheet B · LRU</button>
+            <button type="button" class="tab" id="tab-compare" role="tab" aria-selected="false" aria-controls="comparePanel" data-tab="compare">Sheet C · Compare</button>
+        </nav>
+
+        <section class="sheet-panel" id="fifoPanel" role="tabpanel" aria-labelledby="tab-fifo" data-panel="fifo">
+            <p class="run-meta" id="fifoMeta">No run yet.</p>
+            <div class="stats-grid">
+                <div class="stat-card">
+                    <p class="stat-label">Total faults</p>
+                    <p id="fifoFaults" class="stat-value fault">–</p>
+                </div>
+                <div class="stat-card">
+                    <p class="stat-label">Total hits</p>
+                    <p id="fifoHits" class="stat-value hit">–</p>
+                </div>
+                <div class="stat-card">
+                    <p class="stat-label">Hit ratio</p>
+                    <p id="fifoHitRate" class="stat-value">–</p>
+                </div>
+                <div class="stat-card">
+                    <p class="stat-label">Fault ratio</p>
+                    <p id="fifoFaultRate" class="stat-value">–</p>
+                </div>
+            </div>
+
+            <p class="section-label">Frame table</p>
+            <div class="scroll-area" id="fifoFrameTableWrap">
+                <div class="empty-state">Run FIFO to generate the frame table.</div>
+            </div>
+
+            <p class="section-label">Step-by-step queue</p>
+            <div id="fifoTimelineWrap">
+                <div class="empty-state">Run FIFO to see the queue after every step.</div>
+            </div>
+        </section>
+
+        <section class="sheet-panel hidden" id="lruPanel" role="tabpanel" aria-labelledby="tab-lru" data-panel="lru" hidden>
+            <p class="run-meta" id="lruMeta">No run yet.</p>
+            <div class="stats-grid">
+                <div class="stat-card">
+                    <p class="stat-label">Total faults</p>
+                    <p id="lruFaults" class="stat-value fault">–</p>
+                </div>
+                <div class="stat-card">
+                    <p class="stat-label">Total hits</p>
+                    <p id="lruHits" class="stat-value hit">–</p>
+                </div>
+                <div class="stat-card">
+                    <p class="stat-label">Hit ratio</p>
+                    <p id="lruHitRate" class="stat-value">–</p>
+                </div>
+                <div class="stat-card">
+                    <p class="stat-label">Fault ratio</p>
+                    <p id="lruFaultRate" class="stat-value">–</p>
+                </div>
+            </div>
+
+            <p class="section-label">Frame table</p>
+            <div class="scroll-area" id="lruFrameTableWrap">
+                <div class="empty-state">Run LRU to generate the frame table.</div>
+            </div>
+
+            <p class="section-label">Step-by-step stack</p>
+            <div id="lruTimelineWrap">
+                <div class="empty-state">Run LRU to see the stack after every step.</div>
+            </div>
+        </section>
+
+        <section class="sheet-panel hidden" id="comparePanel" role="tabpanel" aria-labelledby="tab-compare" data-panel="compare" hidden>
+            <p class="section-label">Fault &amp; hit comparison</p>
+            <div id="compareBody">
+                <div class="empty-state">Run both FIFO and LRU (or click "Run both") to compare fault rates side by side.</div>
+            </div>
+        </section>
+    </main>
+
+</body>
+</html>
